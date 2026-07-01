@@ -36,6 +36,10 @@ class AttendanceStatus {
   /// presisi detik. Null bila tidak ada catatan lokal.
   final DateTime? checkInAt;
 
+  /// Outlet tempat user check-in hari ini (dari riwayat). Dipakai saat check-out
+  /// agar toko terkunci mengikuti toko check-in. Null bila belum check-in.
+  final NamedRef? checkInOutlet;
+
   final List<NamedRef> outlets;
 
   const AttendanceStatus({
@@ -49,6 +53,7 @@ class AttendanceStatus {
     this.remainingMinutes = 0,
     this.checkoutAvailableAt,
     this.checkInAt,
+    this.checkInOutlet,
     this.outlets = const [],
   });
 
@@ -75,20 +80,21 @@ class AttendanceStatus {
     int? remainingMinutes,
     String? checkoutAvailableAt,
     DateTime? checkInAt,
-  }) =>
-      AttendanceStatus(
-        isWorkingDay: isWorkingDay,
-        isDayOff: isDayOff,
-        nextType: nextType,
-        canSubmit: canSubmit ?? this.canSubmit,
-        blockReason: blockReason ?? this.blockReason,
-        window: window,
-        minimumWorkHours: minimumWorkHours,
-        remainingMinutes: remainingMinutes ?? this.remainingMinutes,
-        checkoutAvailableAt: checkoutAvailableAt ?? this.checkoutAvailableAt,
-        checkInAt: checkInAt ?? this.checkInAt,
-        outlets: outlets,
-      );
+    NamedRef? checkInOutlet,
+  }) => AttendanceStatus(
+    isWorkingDay: isWorkingDay,
+    isDayOff: isDayOff,
+    nextType: nextType,
+    canSubmit: canSubmit ?? this.canSubmit,
+    blockReason: blockReason ?? this.blockReason,
+    window: window,
+    minimumWorkHours: minimumWorkHours,
+    remainingMinutes: remainingMinutes ?? this.remainingMinutes,
+    checkoutAvailableAt: checkoutAvailableAt ?? this.checkoutAvailableAt,
+    checkInAt: checkInAt ?? this.checkInAt,
+    checkInOutlet: checkInOutlet ?? this.checkInOutlet,
+    outlets: outlets,
+  );
 
   /// Sisa waktu check-out dalam format ramah, mis. "2 jam 15 menit".
   String get remainingLabel {
@@ -110,16 +116,17 @@ class AttendanceStatus {
       blockReason: json['block_reason'] as String?,
       window: json['attendance_window'] is Map<String, dynamic>
           ? AttendanceWindow.fromJson(
-              json['attendance_window'] as Map<String, dynamic>)
+              json['attendance_window'] as Map<String, dynamic>,
+            )
           : const AttendanceWindow(),
       minimumWorkHours: (json['minimum_work_hours'] as num?)?.toInt() ?? 0,
       remainingMinutes: (json['remaining_minutes'] as num?)?.toInt() ?? 0,
       checkoutAvailableAt: json['checkout_available_at'] as String?,
       outlets: outlets is List
           ? outlets
-              .whereType<Map<String, dynamic>>()
-              .map(NamedRef.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(NamedRef.fromJson)
+                .toList()
           : const [],
     );
   }

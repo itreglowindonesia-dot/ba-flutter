@@ -34,6 +34,9 @@ class _AttendanceSubmitPageState extends State<AttendanceSubmitPage> {
   @override
   void initState() {
     super.initState();
+    // Saat check-out, outlet terkunci mengikuti outlet check-in (tak bisa dipilih
+    // ulang). Saat check-in, user memilih sendiri.
+    _outlet = _isCheckIn ? null : widget.status.checkInOutlet;
     _fetchLocation();
     // Langsung buka kamera saat halaman dibuka.
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeSelfie());
@@ -82,14 +85,14 @@ class _AttendanceSubmitPageState extends State<AttendanceSubmitPage> {
 
     if (!mounted) return;
     context.read<AttendanceBloc>().add(
-          AttendanceSubmitted(
-            type: widget.status.nextType,
-            outletId: _outlet?.id,
-            latitude: _location!.latStr,
-            longitude: _location!.lngStr,
-            photoBase64: base64Photo,
-          ),
-        );
+      AttendanceSubmitted(
+        type: widget.status.nextType,
+        outletId: _outlet?.id,
+        latitude: _location!.latStr,
+        longitude: _location!.lngStr,
+        photoBase64: base64Photo,
+      ),
+    );
   }
 
   @override
@@ -102,30 +105,33 @@ class _AttendanceSubmitPageState extends State<AttendanceSubmitPage> {
           p.errorMessage != c.errorMessage,
       listener: (context, state) {
         if (state.successMessage != null) {
-          Navigator.of(context).pop(); // Kembali ke tab; snackbar tampil di sana.
+          Navigator.of(
+            context,
+          ).pop(); // Kembali ke tab; snackbar tampil di sana.
         } else if (state.errorMessage != null && !state.submitting) {
           AppSnackbar.error(context, state.errorMessage!);
         }
       },
       builder: (context, state) {
         return Scaffold(
-          appBar: AppBar(
-            title: Text(_isCheckIn ? 'Check-in' : 'Check-out'),
-          ),
+          appBar: AppBar(title: Text(_isCheckIn ? 'Check-in' : 'Check-out')),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
               // Selfie (lingkaran).
-              Center(child: _SelfiePreview(photo: _photo, onTap: _takeSelfie)),
+              Center(
+                child: _SelfiePreview(photo: _photo, onTap: _takeSelfie),
+              ),
               const SizedBox(height: 24),
 
               // Outlet.
-              if (_isCheckIn || widget.status.outlets.isNotEmpty) ...[
-                Text(_isCheckIn ? 'Outlet *' : 'Outlet (opsional)',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelLarge
-                        ?.copyWith(fontWeight: FontWeight.w600)),
+              if (_isCheckIn) ...[
+                Text(
+                  'Outlet *',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<NamedRef>(
                   initialValue: _outlet,
@@ -135,19 +141,57 @@ class _AttendanceSubmitPageState extends State<AttendanceSubmitPage> {
                     hintText: 'Pilih outlet',
                   ),
                   items: widget.status.outlets
-                      .map((o) => DropdownMenuItem(value: o, child: Text(o.name)))
+                      .map(
+                        (o) => DropdownMenuItem(value: o, child: Text(o.name)),
+                      )
                       .toList(),
                   onChanged: (v) => setState(() => _outlet = v),
+                ),
+                const SizedBox(height: 24),
+              ] else if (widget.status.checkInOutlet != null) ...[
+                // Check-out: outlet terkunci mengikuti toko saat check-in.
+                Text(
+                  'Outlet',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                InputDecorator(
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.storefront_outlined),
+                    suffixIcon: Icon(
+                      Icons.lock_outline,
+                      size: 18,
+                      color: scheme.outline,
+                    ),
+                    filled: true,
+                    fillColor: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.35,
+                    ),
+                  ),
+                  child: Text(
+                    widget.status.checkInOutlet!.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Toko mengikuti lokasi check-in dan tidak dapat diubah.',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: scheme.outline),
                 ),
                 const SizedBox(height: 24),
               ],
 
               // Lokasi.
-              Text('Lokasi',
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelLarge
-                      ?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                'Lokasi',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -222,12 +266,17 @@ class _SelfiePreview extends StatelessWidget {
                 ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.add_a_photo_outlined,
-                          size: 40, color: scheme.outline),
+                      Icon(
+                        Icons.add_a_photo_outlined,
+                        size: 40,
+                        color: scheme.outline,
+                      ),
                       const SizedBox(height: 10),
-                      Text('Ketuk untuk\nmengambil selfie',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: scheme.outline)),
+                      Text(
+                        'Ketuk untuk\nmengambil selfie',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: scheme.outline),
+                      ),
                     ],
                   )
                 : Image.file(File(photo!.path), fit: BoxFit.cover),

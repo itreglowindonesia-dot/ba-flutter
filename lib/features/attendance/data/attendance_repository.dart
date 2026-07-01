@@ -43,14 +43,18 @@ class AttendanceRepository {
       if (data == null) {
         throw const ApiException('Gagal memuat status absensi.');
       }
-      final resolved = await _applyLocalCheckIn(AttendanceStatus.fromJson(data));
+      final resolved = await _applyLocalCheckIn(
+        AttendanceStatus.fromJson(data),
+      );
       if (kDebugMode) {
         debugPrint('STATUS server RAW: ${json['data']}');
-        debugPrint('STATUS resolved: checkInAt=${resolved.checkInAt} '
-            'remaining=${resolved.remainingMinutes}m '
-            'checkout_at=${resolved.checkoutAvailableAt} '
-            'window=${resolved.window.start}-${resolved.window.end} '
-            'canSubmit=${resolved.canSubmit} | now=${DateTime.now()}');
+        debugPrint(
+          'STATUS resolved: checkInAt=${resolved.checkInAt} '
+          'remaining=${resolved.remainingMinutes}m '
+          'checkout_at=${resolved.checkoutAvailableAt} '
+          'window=${resolved.window.start}-${resolved.window.end} '
+          'canSubmit=${resolved.canSubmit} | now=${DateTime.now()}',
+        );
       }
       return resolved;
     } on DioException catch (e) {
@@ -76,8 +80,10 @@ class AttendanceRepository {
     bool sameDay(DateTime d) =>
         d.year == now.year && d.month == now.month && d.day == now.day;
 
-    // 1. Jam check-in resmi dari riwayat (otoritatif).
-    DateTime? at = await _fetchTodayCheckInAt(now);
+    // 1. Jam + outlet check-in resmi dari riwayat (otoritatif).
+    final found = await _fetchTodayCheckIn(now);
+    DateTime? at = found?.at;
+    final NamedRef? checkInOutlet = found?.outlet;
     // 2. Cadangan: catatan lokal (hanya bila riwayat belum memuat check-in).
     if (at == null) {
       final local = await _checkIn.read();
@@ -93,6 +99,7 @@ class AttendanceRepository {
 
     return status.copyWith(
       checkInAt: at,
+      checkInOutlet: checkInOutlet,
       remainingMinutes: mins,
       checkoutAvailableAt: '$hh:$mm',
       // Selama belum 8 jam, tegakkan blokir lokal agar UI konsisten.
@@ -103,9 +110,12 @@ class AttendanceRepository {
     );
   }
 
-  /// Ambil jam check-in hari ini dari riwayat (`GET /attendance`). Mengembalikan
-  /// `DateTime` lokal hari ini pada jam tersebut, atau null bila tidak ada.
-  Future<DateTime?> _fetchTodayCheckInAt(DateTime now) async {
+  /// Ambil jam + outlet check-in hari ini dari riwayat (`GET /attendance`).
+  /// Mengembalikan `at` (DateTime lokal hari ini pada jam check-in) dan `outlet`
+  /// (bila ada di record), atau null bila tidak ada check-in hari ini.
+  Future<({DateTime at, NamedRef? outlet})?> _fetchTodayCheckIn(
+    DateTime now,
+  ) async {
     String two(int v) => v.toString().padLeft(2, '0');
     final today = '${now.year}-${two(now.month)}-${two(now.day)}';
     try {
@@ -120,7 +130,10 @@ class AttendanceRepository {
           final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
           final s = parts.length > 2 ? int.tryParse(parts[2]) ?? 0 : 0;
           if (h != null) {
-            return DateTime(now.year, now.month, now.day, h, m, s);
+            return (
+              at: DateTime(now.year, now.month, now.day, h, m, s),
+              outlet: NamedRef.fromJsonOrNull(item['outlet']),
+            );
           }
         }
       }
@@ -169,8 +182,10 @@ class AttendanceRepository {
       return json['message'] as String? ?? 'Absensi berhasil dicatat.';
     } on DioException catch (e) {
       if (kDebugMode) {
-        debugPrint('SUBMIT $type GAGAL: status=${e.response?.statusCode} '
-            'body=${e.response?.data}');
+        debugPrint(
+          'SUBMIT $type GAGAL: status=${e.response?.statusCode} '
+          'body=${e.response?.data}',
+        );
       }
       throw ApiException.fromDio(e);
     }
@@ -190,7 +205,11 @@ class AttendanceRepository {
       );
     }
     try {
-      final json = await _api.history(page: page, fromDate: fromDate, toDate: toDate);
+      final json = await _api.history(
+        page: page,
+        fromDate: fromDate,
+        toDate: toDate,
+      );
       final res = ApiResponse<List<Attendance>>.listFromJson(
         json,
         (data) => data
@@ -216,7 +235,9 @@ class AttendanceRepository {
       final json = await _api.detail(id);
       if (kDebugMode) debugPrint('GET /attendance/$id -> $json');
       final data = json['data'] as Map<String, dynamic>?;
-      if (data == null) throw const ApiException('Detail absensi tidak ditemukan.');
+      if (data == null) {
+        throw const ApiException('Detail absensi tidak ditemukan.');
+      }
       return Attendance.fromJson(data);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
@@ -224,8 +245,14 @@ class AttendanceRepository {
   }
 
   List<Attendance> _mockHistory() {
-    Attendance rec(int id, int dayOffset, String type, String time, String status,
-        {int late = 0}) {
+    Attendance rec(
+      int id,
+      int dayOffset,
+      String type,
+      String time,
+      String status, {
+      int late = 0,
+    }) {
       return Attendance(
         id: id,
         type: type,
@@ -261,7 +288,8 @@ class AttendanceRepository {
       final availableAt = _mockCheckInAt!.add(_minWorkDuration);
       checkoutAvailableAt =
           '${availableAt.hour.toString().padLeft(2, '0')}:${availableAt.minute.toString().padLeft(2, '0')}';
-      final remaining = _minWorkDuration - DateTime.now().difference(_mockCheckInAt!);
+      final remaining =
+          _minWorkDuration - DateTime.now().difference(_mockCheckInAt!);
       if (remaining > Duration.zero) {
         canSubmit = false;
         remainingMinutes = remaining.inMinutes;
@@ -282,6 +310,9 @@ class AttendanceRepository {
       minimumWorkHours: _minWorkDuration.inHours,
       remainingMinutes: remainingMinutes,
       checkoutAvailableAt: checkoutAvailableAt,
+      checkInOutlet: _mockCheckedIn
+          ? const NamedRef(id: 1, name: 'Toko Maju Jaya')
+          : null,
       outlets: const [
         NamedRef(id: 1, name: 'Toko Maju Jaya'),
         NamedRef(id: 2, name: 'Indomaret Sudirman'),
