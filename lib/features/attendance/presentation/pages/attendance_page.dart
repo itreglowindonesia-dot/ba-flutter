@@ -1,6 +1,6 @@
 import 'dart:async';
 
-// import 'package:flutter/foundation.dart'; // untuk kDebugMode (tombol tes notifikasi)
+import 'package:flutter/foundation.dart'; // untuk kDebugMode (panel tes notifikasi)
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -10,6 +10,8 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_shimmer.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../attendance_request/presentation/pages/attendance_request_page.dart';
+import '../../../shell/presentation/active_tab_scope.dart';
+import '../../data/attendance_reminder_scheduler.dart';
 import '../../data/attendance_repository.dart';
 import '../../data/models/attendance_status.dart';
 import '../bloc/attendance_bloc.dart';
@@ -26,35 +28,43 @@ class AttendancePage extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
-          create: (_) => AttendanceBloc(
-            repo,
-            context.read<CheckoutReminderService>(),
-          )..add(const AttendanceStatusRequested()),
+          create: (_) =>
+              AttendanceBloc(repo, context.read<AttendanceReminderScheduler>())
+                ..add(const AttendanceStatusRequested()),
         ),
         BlocProvider(
           create: (_) =>
-              AttendanceHistoryBloc(repo)..add(const AttendanceHistoryStarted()),
+              AttendanceHistoryBloc(repo)
+                ..add(const AttendanceHistoryStarted()),
         ),
       ],
-      child: DefaultTabController(
-        length: 2,
-        child: Column(
-          children: const [
-            TabBar(
-              tabs: [
-                Tab(text: 'Absensi', icon: Icon(Icons.fingerprint)),
-                Tab(text: 'Riwayat', icon: Icon(Icons.history)),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _AttendanceView(),
-                  AttendanceHistoryView(),
+      // Saat user kembali ke tab Absensi (index 1), muat ulang status &
+      // riwayat agar tidak menampilkan data basi tanpa perlu pull-to-refresh.
+      child: RefreshOnVisible(
+        branchIndex: 1,
+        onVisible: (ctx) {
+          ctx.read<AttendanceBloc>().add(const AttendanceStatusRequested());
+          ctx.read<AttendanceHistoryBloc>().add(
+            const AttendanceHistoryRefreshed(),
+          );
+        },
+        child: DefaultTabController(
+          length: 2,
+          child: Column(
+            children: const [
+              TabBar(
+                tabs: [
+                  Tab(text: 'Absensi', icon: Icon(Icons.fingerprint)),
+                  Tab(text: 'Riwayat', icon: Icon(Icons.history)),
                 ],
               ),
-            ),
-          ],
+              Expanded(
+                child: TabBarView(
+                  children: [_AttendanceView(), AttendanceHistoryView()],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -87,28 +97,29 @@ class _AttendanceView extends StatelessWidget {
       },
       builder: (context, state) {
         return RefreshIndicator(
-          onRefresh: () async =>
-              context.read<AttendanceBloc>().add(const AttendanceStatusRequested()),
+          onRefresh: () async => context.read<AttendanceBloc>().add(
+            const AttendanceStatusRequested(),
+          ),
           child: switch (state.status) {
-            AttendanceLoad.loading || AttendanceLoad.initial =>
-              const ListLoadingShimmer(itemCount: 3),
+            AttendanceLoad.loading ||
+            AttendanceLoad.initial => const ListLoadingShimmer(itemCount: 3),
             AttendanceLoad.failure when !state.hasData => ListView(
-                children: [
-                  SizedBox(
-                    height: MediaQuery.sizeOf(context).height * 0.7,
-                    child: EmptyState.error(
-                      message: state.errorMessage,
-                      onRetry: () => context
-                          .read<AttendanceBloc>()
-                          .add(const AttendanceStatusRequested()),
+              children: [
+                SizedBox(
+                  height: MediaQuery.sizeOf(context).height * 0.7,
+                  child: EmptyState.error(
+                    message: state.errorMessage,
+                    onRetry: () => context.read<AttendanceBloc>().add(
+                      const AttendanceStatusRequested(),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
+            ),
             _ => _StatusContent(
-                status: state.data!,
-                onAction: () => _openSubmit(context, state.data!),
-              ),
+              status: state.data!,
+              onAction: () => _openSubmit(context, state.data!),
+            ),
           },
         );
       },
@@ -200,13 +211,14 @@ class _StatusContent extends StatelessWidget {
             icon: Icons.hourglass_bottom,
             label: 'Sisa Waktu',
             trailing: _CountdownText(
-              target: status.checkInAt
-                  ?.add(Duration(hours: status.minimumWorkHours)),
+              target: status.checkInAt?.add(
+                Duration(hours: status.minimumWorkHours),
+              ),
               remainingMinutes: status.remainingMinutes,
               availableAt: status.checkoutAvailableAt,
-              onFinished: () => context
-                  .read<AttendanceBloc>()
-                  .add(const AttendanceStatusRequested()),
+              onFinished: () => context.read<AttendanceBloc>().add(
+                const AttendanceStatusRequested(),
+              ),
             ),
           ),
         const SizedBox(height: 24),
@@ -228,7 +240,8 @@ class _StatusContent extends StatelessWidget {
                   child: (!isCheckIn && status.remainingMinutes > 0)
                       ? _CountdownText(
                           target: status.checkInAt?.add(
-                              Duration(hours: status.minimumWorkHours)),
+                            Duration(hours: status.minimumWorkHours),
+                          ),
                           remainingMinutes: status.remainingMinutes,
                           availableAt: status.checkoutAvailableAt,
                           builder: (d) => Text(
@@ -255,9 +268,7 @@ class _StatusContent extends StatelessWidget {
         // Terlewat absen? Ajukan absensi manual / day-off.
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const AttendanceRequestPage(),
-            ),
+            MaterialPageRoute(builder: (_) => const AttendanceRequestPage()),
           ),
           icon: const Icon(Icons.assignment_outlined),
           label: const Text('Pengajuan Absensi'),
@@ -265,29 +276,94 @@ class _StatusContent extends StatelessWidget {
             minimumSize: const Size.fromHeight(48),
           ),
         ),
-        // DEBUG: tombol uji notifikasi pengingat. Pengujian sudah berhasil,
-        // jadi dinonaktifkan. Uncomment (beserta import 'foundation' di atas)
-        // bila perlu menguji ulang.
-        // if (kDebugMode) ...[
-        //   const SizedBox(height: 12),
-        //   OutlinedButton.icon(
-        //     onPressed: () async {
-        //       final svc = context.read<CheckoutReminderService>();
-        //       await svc.requestPermissions();
-        //       await svc.scheduleTest();
-        //       if (context.mounted) {
-        //         AppSnackbar.success(context,
-        //             'Tes notifikasi dijadwalkan 15 detik lagi. Boleh tutup app.');
-        //       }
-        //     },
-        //     icon: const Icon(Icons.notifications_active_outlined),
-        //     label: const Text('Tes Pengingat (15 dtk)'),
-        //     style: OutlinedButton.styleFrom(
-        //       minimumSize: const Size.fromHeight(48),
-        //     ),
-        //   ),
-        // ],
+        // Panel uji notifikasi lokal — hanya tampil di mode debug
+        // (`flutter run`), tidak ikut di APK rilis.
+        if (kDebugMode) ...[
+          const SizedBox(height: 12),
+          const _NotifTestPanel(),
+        ],
       ],
+    );
+  }
+}
+
+/// Panel debug untuk menguji tiga jenis notifikasi lokal absensi.
+/// Setiap tombol menjadwalkan notifikasi ~10 detik dari sekarang, sehingga
+/// bisa dites walau aplikasi ditutup/di-background.
+class _NotifTestPanel extends StatelessWidget {
+  const _NotifTestPanel();
+
+  Future<void> _run(
+    BuildContext context,
+    String label,
+    Future<void> Function(CheckoutReminderService svc) action,
+  ) async {
+    final svc = context.read<CheckoutReminderService>();
+    await svc.requestPermissions();
+    await action(svc);
+    if (context.mounted) {
+      AppSnackbar.success(
+        context,
+        '$label dijadwalkan ~10 detik lagi. Boleh tutup app.',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bug_report_outlined, size: 18, color: scheme.outline),
+              const SizedBox(width: 8),
+              Text(
+                'Uji Notifikasi (debug)',
+                style: TextStyle(
+                  color: scheme.outline,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _run(
+              context,
+              'Tes pengingat check-in',
+              (s) => s.scheduleTestCheckIn(),
+            ),
+            icon: const Icon(Icons.login),
+            label: const Text('Tes Pengingat Check-in'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _run(
+              context,
+              'Tes check-out siap',
+              (s) => s.scheduleTestCheckoutAvailable(),
+            ),
+            icon: const Icon(Icons.logout),
+            label: const Text('Tes Check-out Sudah Bisa'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () =>
+                _run(context, 'Tes notifikasi', (s) => s.scheduleTest()),
+            icon: const Icon(Icons.notifications_active_outlined),
+            label: const Text('Tes Notifikasi Umum (15 dtk)'),
+          ),
+        ],
+      ),
     );
   }
 }

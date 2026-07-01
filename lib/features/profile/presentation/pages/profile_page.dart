@@ -6,6 +6,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/data/models/user.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../shell/presentation/active_tab_scope.dart';
 
 /// Halaman Profil: identitas user, info kepegawaian, penempatan, & toko.
 class ProfilePage extends StatefulWidget {
@@ -33,94 +34,116 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
+  /// Muat ulang profil & daftar toko (dipicu saat tab Profil kembali aktif).
+  void _reloadAll() {
+    final repo = context.read<AuthRepository>();
+    setState(() {
+      _profile = repo.fetchProfile();
+      _outlets = repo.myOutlets();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final cached = context.select((AuthBloc b) => b.state.user);
 
-    return FutureBuilder<User>(
-      future: _profile,
-      builder: (context, snapshot) {
-        final scheme = Theme.of(context).colorScheme;
-        // Tampilkan data /profile (lengkap dgn KAM); selagi memuat / gagal,
-        // pakai user cache dari login.
-        final user = snapshot.data ?? cached;
+    return RefreshOnVisible(
+      branchIndex: 3,
+      onVisible: (_) => _reloadAll(),
+      child: FutureBuilder<User>(
+        future: _profile,
+        builder: (context, snapshot) {
+          final scheme = Theme.of(context).colorScheme;
+          // Tampilkan data /profile (lengkap dgn KAM); selagi memuat / gagal,
+          // pakai user cache dari login.
+          final user = snapshot.data ?? cached;
 
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-        _Header(user: user),
-        const SizedBox(height: 20),
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _Header(user: user),
+              const SizedBox(height: 20),
 
-        // Informasi pribadi.
-        _Section(
-          title: 'Informasi Pribadi',
-          children: [
-            _InfoTile(
-                icon: Icons.badge_outlined,
-                label: 'NIK',
-                value: user?.profile?.nik),
-            _InfoTile(
-                icon: Icons.phone_outlined,
-                label: 'Telepon',
-                value: user?.profile?.phone),
-            _InfoTile(
-                icon: Icons.wc_outlined,
-                label: 'Jenis Kelamin',
-                value: user?.profile?.gender),
-            _InfoTile(
-                icon: Icons.home_outlined,
-                label: 'Alamat',
-                value: user?.profile?.address),
-          ],
-        ),
-        const SizedBox(height: 16),
+              // Informasi pribadi.
+              _Section(
+                title: 'Informasi Pribadi',
+                children: [
+                  _InfoTile(
+                    icon: Icons.badge_outlined,
+                    label: 'NIK',
+                    value: user?.profile?.nik,
+                  ),
+                  _InfoTile(
+                    icon: Icons.phone_outlined,
+                    label: 'Telepon',
+                    value: user?.profile?.phone,
+                  ),
+                  _InfoTile(
+                    icon: Icons.wc_outlined,
+                    label: 'Jenis Kelamin',
+                    value: user?.profile?.gender,
+                  ),
+                  _InfoTile(
+                    icon: Icons.home_outlined,
+                    label: 'Alamat',
+                    value: user?.profile?.address,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
 
-        // Kepegawaian & penempatan.
-        _Section(
-          title: 'Kepegawaian',
-          children: [
-            _InfoTile(
-                icon: Icons.work_outline,
-                label: 'Status',
-                value: user?.profile?.employmentStatus),
-            _InfoTile(
-                icon: Icons.event_outlined,
-                label: 'Bergabung',
-                value: _date(user?.profile?.joinDate)),
-            _InfoTile(
-                icon: Icons.business_outlined,
-                label: 'Distributor',
-                value: user?.distributor?.name),
-            _InfoTile(
-                icon: Icons.supervisor_account_outlined,
-                label: 'RBS',
-                value: user?.rbsName),
-            _InfoTile(
-                icon: Icons.account_circle_outlined,
-                label: 'KAM',
-                value: user?.kamName),
-          ],
-        ),
-        const SizedBox(height: 16),
+              // Kepegawaian & penempatan.
+              _Section(
+                title: 'Kepegawaian',
+                children: [
+                  _InfoTile(
+                    icon: Icons.work_outline,
+                    label: 'Status',
+                    value: user?.profile?.employmentStatus,
+                  ),
+                  _InfoTile(
+                    icon: Icons.event_outlined,
+                    label: 'Bergabung',
+                    value: _date(user?.profile?.joinDate),
+                  ),
+                  _InfoTile(
+                    icon: Icons.business_outlined,
+                    label: 'Distributor',
+                    value: user?.distributor?.name,
+                  ),
+                  _InfoTile(
+                    icon: Icons.supervisor_account_outlined,
+                    label: 'RBS',
+                    value: user?.rbsName,
+                  ),
+                  _InfoTile(
+                    icon: Icons.account_circle_outlined,
+                    label: 'KAM',
+                    value: user?.kamName,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
 
-        // Toko / outlet yang di-assign.
-        _OutletsSection(future: _outlets, onRetry: _reloadOutlets),
-        const SizedBox(height: 24),
+              // Toko / outlet yang di-assign.
+              _OutletsSection(future: _outlets, onRetry: _reloadOutlets),
+              const SizedBox(height: 24),
 
-        OutlinedButton.icon(
-          onPressed: () =>
-              context.read<AuthBloc>().add(const AuthLogoutRequested()),
-          icon: Icon(Icons.logout, color: scheme.error),
-          label: Text('Logout', style: TextStyle(color: scheme.error)),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(50),
-            side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
-          ),
-        ),
-            const SizedBox(height: 12),
-          ],
-        );
-      },
+              OutlinedButton.icon(
+                onPressed: () =>
+                    context.read<AuthBloc>().add(const AuthLogoutRequested()),
+                icon: Icon(Icons.logout, color: scheme.error),
+                label: Text('Logout', style: TextStyle(color: scheme.error)),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                  side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -220,10 +243,9 @@ class _Section extends StatelessWidget {
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
             title,
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(fontWeight: FontWeight.bold),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
         Card(
@@ -251,8 +273,8 @@ class _OutletsSection extends StatelessWidget {
       future: future,
       builder: (context, snap) {
         final outlets = snap.data ?? const <NamedRef>[];
-        final count = snap.connectionState == ConnectionState.done &&
-                !snap.hasError
+        final count =
+            snap.connectionState == ConnectionState.done && !snap.hasError
             ? ' (${outlets.length})'
             : '';
 
@@ -283,8 +305,10 @@ class _OutletsSection extends StatelessWidget {
         } else if (outlets.isEmpty) {
           body = Padding(
             padding: const EdgeInsets.all(16),
-            child: Text('Belum ada toko yang ditugaskan.',
-                style: TextStyle(color: scheme.outline)),
+            child: Text(
+              'Belum ada toko yang ditugaskan.',
+              style: TextStyle(color: scheme.outline),
+            ),
           );
         } else {
           body = Column(
@@ -292,15 +316,22 @@ class _OutletsSection extends StatelessWidget {
               for (var i = 0; i < outlets.length; i++) ...[
                 if (i > 0) Divider(height: 1, color: scheme.outlineVariant),
                 ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 2,
+                  ),
                   leading: CircleAvatar(
                     backgroundColor: scheme.primaryContainer,
-                    child: Icon(Icons.storefront_outlined,
-                        color: scheme.onPrimaryContainer, size: 20),
+                    child: Icon(
+                      Icons.storefront_outlined,
+                      color: scheme.onPrimaryContainer,
+                      size: 20,
+                    ),
                   ),
-                  title: Text(outlets[i].name,
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text(
+                    outlets[i].name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ],
@@ -314,10 +345,9 @@ class _OutletsSection extends StatelessWidget {
               padding: const EdgeInsets.only(left: 4, bottom: 8),
               child: Text(
                 'Toko / Outlet$count',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall
-                    ?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
             Card(child: body),

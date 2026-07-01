@@ -17,6 +17,7 @@ import 'features/auth/data/auth_api_service.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/attendance/data/attendance_api_service.dart';
+import 'features/attendance/data/attendance_reminder_scheduler.dart';
 import 'features/attendance/data/attendance_repository.dart';
 import 'features/attendance_request/data/attendance_request_api_service.dart';
 import 'features/attendance_request/data/attendance_request_repository.dart';
@@ -51,6 +52,7 @@ class _BaAppState extends State<BaApp> {
   late final DashboardRepository _dashboardRepository;
   late final AttendanceRepository _attendanceRepository;
   late final CheckoutReminderService _checkoutReminder;
+  late final AttendanceReminderScheduler _attendanceReminderScheduler;
   late final AttendanceRequestRepository _attendanceRequestRepository;
   late final ReportsRepository _reportsRepository;
   late final NotificationsRepository _notificationsRepository;
@@ -68,28 +70,36 @@ class _BaAppState extends State<BaApp> {
       AuthApiService(_dioClient.dio),
       _tokenStorage,
     );
-    _dashboardRepository =
-        DashboardRepository(DashboardApiService(_dioClient.dio));
+    _dashboardRepository = DashboardRepository(
+      DashboardApiService(_dioClient.dio),
+    );
     _attendanceRepository = AttendanceRepository(
       AttendanceApiService(_dioClient.dio),
       CheckInStore(const FlutterSecureStorage()),
     );
-    _checkoutReminder =
-        CheckoutReminderService(FlutterLocalNotificationsPlugin());
+    _checkoutReminder = CheckoutReminderService(
+      FlutterLocalNotificationsPlugin(),
+    );
     // Inisialisasi + minta izin notifikasi di latar (tak memblok startup).
-    _checkoutReminder.init().then((_) => _checkoutReminder.requestPermissions());
+    _checkoutReminder.init().then(
+      (_) => _checkoutReminder.requestPermissions(),
+    );
+    _attendanceReminderScheduler = AttendanceReminderScheduler(
+      _attendanceRepository,
+      _checkoutReminder,
+    );
     _attendanceRequestRepository = AttendanceRequestRepository(
-        AttendanceRequestApiService(_dioClient.dio));
-    _reportsRepository =
-        ReportsRepository(ReportsApiService(_dioClient.dio));
-    _notificationsRepository =
-        NotificationsRepository(NotificationsApiService(_dioClient.dio));
+      AttendanceRequestApiService(_dioClient.dio),
+    );
+    _reportsRepository = ReportsRepository(ReportsApiService(_dioClient.dio));
+    _notificationsRepository = NotificationsRepository(
+      NotificationsApiService(_dioClient.dio),
+    );
     _authBloc = AuthBloc(_authRepository)..add(const AuthCheckRequested());
     _notificationsBloc = NotificationsBloc(_notificationsRepository);
 
     // Hubungkan 401 dari interceptor → paksa logout via AuthBloc.
-    _dioClient.onUnauthorized =
-        () => _authBloc.add(const AuthSessionExpired());
+    _dioClient.onUnauthorized = () => _authBloc.add(const AuthSessionExpired());
 
     _router = buildRouter(_authBloc);
   }
@@ -109,6 +119,7 @@ class _BaAppState extends State<BaApp> {
         RepositoryProvider.value(value: _dashboardRepository),
         RepositoryProvider.value(value: _attendanceRepository),
         RepositoryProvider.value(value: _checkoutReminder),
+        RepositoryProvider.value(value: _attendanceReminderScheduler),
         RepositoryProvider.value(value: _attendanceRequestRepository),
         RepositoryProvider.value(value: _reportsRepository),
         RepositoryProvider.value(value: _notificationsRepository),
@@ -124,6 +135,9 @@ class _BaAppState extends State<BaApp> {
           listener: (context, state) {
             if (state.status == AuthStatus.authenticated) {
               _notificationsBloc.add(const NotificationsRequested());
+              // Jadwalkan pengingat absensi (mis. check-in) walau user belum
+              // membuka tab Absensi. Berjalan di latar; gagal diabaikan.
+              _attendanceReminderScheduler.refresh();
             } else if (state.status == AuthStatus.unauthenticated) {
               _notificationsBloc.add(const NotificationsCleared());
             }
@@ -132,9 +146,9 @@ class _BaAppState extends State<BaApp> {
             title: 'Reporting BA',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: ThemeMode.light,
-          routerConfig: _router,
+            darkTheme: AppTheme.dark,
+            themeMode: ThemeMode.light,
+            routerConfig: _router,
           ),
         ),
       ),

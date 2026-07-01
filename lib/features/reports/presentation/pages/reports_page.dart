@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_shimmer.dart';
+import '../../../shell/presentation/active_tab_scope.dart';
 import '../../data/reports_repository.dart';
 import '../bloc/reports_list_bloc.dart';
 import '../widgets/report_card.dart';
@@ -17,9 +18,16 @@ class ReportsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => ReportsListBloc(context.read<ReportsRepository>())
-        ..add(const ReportsListStarted()),
-      child: const _ReportsView(),
+      create: (context) =>
+          ReportsListBloc(context.read<ReportsRepository>())
+            ..add(const ReportsListStarted()),
+      // Muat ulang daftar saat user kembali ke tab Laporan (index 2).
+      child: RefreshOnVisible(
+        branchIndex: 2,
+        onVisible: (ctx) =>
+            ctx.read<ReportsListBloc>().add(const ReportsListRefreshed()),
+        child: const _ReportsView(),
+      ),
     );
   }
 }
@@ -76,11 +84,15 @@ class _ReportsViewState extends State<_ReportsView> {
     if (result.clear) {
       bloc.add(const ReportsListFilterApplied(clear: true));
     } else {
-      bloc.add(ReportsListFilterApplied(
-        fromDate: result.from == null ? null : Formatters.apiDate(result.from!),
-        toDate: result.to == null ? null : Formatters.apiDate(result.to!),
-        outletId: result.outlet?.id,
-      ));
+      bloc.add(
+        ReportsListFilterApplied(
+          fromDate: result.from == null
+              ? null
+              : Formatters.apiDate(result.from!),
+          toDate: result.to == null ? null : Formatters.apiDate(result.to!),
+          outletId: result.outlet?.id,
+        ),
+      );
     }
   }
 
@@ -115,12 +127,12 @@ class _ReportsViewState extends State<_ReportsView> {
             child: BlocBuilder<ReportsListBloc, ReportsListState>(
               builder: (context, state) {
                 return RefreshIndicator(
-                  onRefresh: () async => context
-                      .read<ReportsListBloc>()
-                      .add(const ReportsListRefreshed()),
+                  onRefresh: () async => context.read<ReportsListBloc>().add(
+                    const ReportsListRefreshed(),
+                  ),
                   child: switch (state.status) {
-                    ReportsListStatus.loading || ReportsListStatus.initial =>
-                      const ListLoadingShimmer(),
+                    ReportsListStatus.loading ||
+                    ReportsListStatus.initial => const ListLoadingShimmer(),
                     ReportsListStatus.failure when state.items.isEmpty =>
                       _errorList(context, state.errorMessage),
                     _ when state.items.isEmpty => _emptyList(),
@@ -159,31 +171,30 @@ class _ReportsViewState extends State<_ReportsView> {
   }
 
   Widget _emptyList() => ListView(
-        children: [
-          SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.65,
-            child: const EmptyState(
-              title: 'Belum ada laporan',
-              message: 'Ketuk "Buat Laporan" untuk menambah transaksi.',
-              icon: Icons.receipt_long_outlined,
-            ),
-          ),
-        ],
-      );
+    children: [
+      SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.65,
+        child: const EmptyState(
+          title: 'Belum ada laporan',
+          message: 'Ketuk "Buat Laporan" untuk menambah transaksi.',
+          icon: Icons.receipt_long_outlined,
+        ),
+      ),
+    ],
+  );
 
   Widget _errorList(BuildContext context, String? message) => ListView(
-        children: [
-          SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.65,
-            child: EmptyState.error(
-              message: message,
-              onRetry: () => context
-                  .read<ReportsListBloc>()
-                  .add(const ReportsListStarted()),
-            ),
-          ),
-        ],
-      );
+    children: [
+      SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.65,
+        child: EmptyState.error(
+          message: message,
+          onRetry: () =>
+              context.read<ReportsListBloc>().add(const ReportsListStarted()),
+        ),
+      ),
+    ],
+  );
 }
 
 class _FilterBar extends StatelessWidget {
@@ -211,10 +222,9 @@ class _FilterBar extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(44),
                     backgroundColor: state.hasFilter
-                        ? Theme.of(context)
-                            .colorScheme
-                            .primaryContainer
-                            .withValues(alpha: 0.4)
+                        ? Theme.of(
+                            context,
+                          ).colorScheme.primaryContainer.withValues(alpha: 0.4)
                         : null,
                   ),
                 ),
@@ -223,9 +233,9 @@ class _FilterBar extends StatelessWidget {
                 const SizedBox(width: 8),
                 IconButton(
                   tooltip: 'Hapus filter',
-                  onPressed: () => context
-                      .read<ReportsListBloc>()
-                      .add(const ReportsListFilterApplied(clear: true)),
+                  onPressed: () => context.read<ReportsListBloc>().add(
+                    const ReportsListFilterApplied(clear: true),
+                  ),
                   icon: const Icon(Icons.close),
                 ),
               ],

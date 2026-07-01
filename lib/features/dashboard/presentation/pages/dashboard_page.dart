@@ -9,6 +9,7 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_shimmer.dart';
 import '../../../attendance_request/presentation/pages/attendance_request_page.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../shell/presentation/active_tab_scope.dart';
 import '../../data/models/dashboard_summary.dart';
 import '../bloc/dashboard_bloc.dart';
 import '../widgets/attendance_status_card.dart';
@@ -21,25 +22,33 @@ class DashboardPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<DashboardBloc, DashboardState>(
-      builder: (context, state) {
-        return RefreshIndicator(
-          onRefresh: () async {
-            context.read<DashboardBloc>().add(const DashboardRefreshRequested());
-          },
-          child: switch (state.status) {
-            DashboardStatus.loading || DashboardStatus.initial =>
-              const _DashboardLoading(),
-            DashboardStatus.failure when !state.hasData => _DashboardError(
+    // Muat ulang ringkasan saat user kembali ke tab Dashboard (index 0).
+    return RefreshOnVisible(
+      branchIndex: 0,
+      onVisible: (ctx) =>
+          ctx.read<DashboardBloc>().add(const DashboardRefreshRequested()),
+      child: BlocBuilder<DashboardBloc, DashboardState>(
+        builder: (context, state) {
+          return RefreshIndicator(
+            onRefresh: () async {
+              context.read<DashboardBloc>().add(
+                const DashboardRefreshRequested(),
+              );
+            },
+            child: switch (state.status) {
+              DashboardStatus.loading ||
+              DashboardStatus.initial => const _DashboardLoading(),
+              DashboardStatus.failure when !state.hasData => _DashboardError(
                 message: state.errorMessage,
-                onRetry: () => context
-                    .read<DashboardBloc>()
-                    .add(const DashboardLoadRequested()),
+                onRetry: () => context.read<DashboardBloc>().add(
+                  const DashboardLoadRequested(),
+                ),
               ),
-            _ => _DashboardContent(summary: state.summary!),
-          },
-        );
-      },
+              _ => _DashboardContent(summary: state.summary!),
+            },
+          );
+        },
+      ),
     );
   }
 }
@@ -67,13 +76,16 @@ class _DashboardContent extends StatelessWidget {
         ],
         _OutletInfoCard(
           // Distributor: utamakan dari /me/distributor, fallback ke user login.
-          distributorName: summary.distributor?.name ??
+          distributorName:
+              summary.distributor?.name ??
               context.select((AuthBloc b) => b.state.user?.distributor?.name) ??
               '-',
           // RBS & KAM: utamakan dari /dashboard, fallback ke user login.
-          rbsName: summary.rbsName ??
+          rbsName:
+              summary.rbsName ??
               context.select((AuthBloc b) => b.state.user?.rbsName),
-          kamName: summary.kamName ??
+          kamName:
+              summary.kamName ??
               context.select((AuthBloc b) => b.state.user?.kamName),
           outlets: summary.outlets.map((o) => o.name).toList(),
         ),
@@ -110,10 +122,9 @@ class _DashboardContent extends StatelessWidget {
           children: [
             Text(
               'Laporan Terbaru',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
             TextButton(
               onPressed: () => context.go(AppRoutes.reports),
@@ -175,11 +186,12 @@ class _OutletInfoCard extends StatelessWidget {
             children: [
               Icon(Icons.business_outlined, size: 18, color: scheme.primary),
               const SizedBox(width: 8),
-              Text('Distributor',
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelMedium
-                      ?.copyWith(color: scheme.outline)),
+              Text(
+                'Distributor',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelMedium?.copyWith(color: scheme.outline),
+              ),
             ],
           ),
           const SizedBox(height: 2),
@@ -191,7 +203,12 @@ class _OutletInfoCard extends StatelessWidget {
             ),
           ),
           if (rbsName != null && rbsName!.isNotEmpty)
-            _person(context, Icons.supervisor_account_outlined, 'RBS', rbsName!),
+            _person(
+              context,
+              Icons.supervisor_account_outlined,
+              'RBS',
+              rbsName!,
+            ),
           if (kamName != null && kamName!.isNotEmpty)
             _person(context, Icons.account_circle_outlined, 'KAM', kamName!),
           const Divider(height: 22),
@@ -199,11 +216,12 @@ class _OutletInfoCard extends StatelessWidget {
             children: [
               Icon(Icons.storefront_outlined, size: 18, color: scheme.primary),
               const SizedBox(width: 8),
-              Text('Toko',
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelMedium
-                      ?.copyWith(color: scheme.outline)),
+              Text(
+                'Toko',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelMedium?.copyWith(color: scheme.outline),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -228,8 +246,10 @@ class _OutletInfoCard extends StatelessWidget {
                       ),
                     ),
                     Expanded(
-                      child: Text(name,
-                          style: const TextStyle(fontWeight: FontWeight.w500)),
+                      child: Text(
+                        name,
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
                     ),
                   ],
                 ),
@@ -242,7 +262,11 @@ class _OutletInfoCard extends StatelessWidget {
 
   /// Baris label + nama (RBS/KAM) dengan pemisah di atasnya.
   Widget _person(
-      BuildContext context, IconData icon, String label, String value) {
+    BuildContext context,
+    IconData icon,
+    String label,
+    String value,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,11 +276,12 @@ class _OutletInfoCard extends StatelessWidget {
           children: [
             Icon(icon, size: 18, color: scheme.primary),
             const SizedBox(width: 8),
-            Text(label,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelMedium
-                    ?.copyWith(color: scheme.outline)),
+            Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: scheme.outline),
+            ),
           ],
         ),
         const SizedBox(height: 2),
@@ -282,9 +307,9 @@ class _AttendanceAlerts extends StatelessWidget {
   final AttendanceAlerts alerts;
 
   Future<void> _openRequests(BuildContext context) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const AttendanceRequestPage()),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const AttendanceRequestPage()));
     if (context.mounted) {
       context.read<DashboardBloc>().add(const DashboardRefreshRequested());
     }
@@ -369,8 +394,10 @@ class _AlertBanner extends StatelessWidget {
             children: [
               // Pengajuan koreksi dibuat otomatis oleh sistem.
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
