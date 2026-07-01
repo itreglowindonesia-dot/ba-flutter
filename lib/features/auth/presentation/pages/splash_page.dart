@@ -18,7 +18,7 @@ class _SplashPageState extends State<SplashPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 500),
   )..forward();
 
   late final Animation<double> _fade = CurvedAnimation(
@@ -26,8 +26,10 @@ class _SplashPageState extends State<SplashPage>
     curve: Curves.easeIn,
   );
 
-  late final Animation<double> _scale = Tween<double>(begin: 0.85, end: 1.0)
-      .animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+  late final Animation<double> _scale = Tween<double>(
+    begin: 0.85,
+    end: 1.0,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
 
   @override
   void dispose() {
@@ -50,10 +52,7 @@ class _SplashPageState extends State<SplashPage>
                 scale: _scale,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 48),
-                  child: Image.asset(
-                    AppAssets.srnLogo,
-                    fit: BoxFit.contain,
-                  ),
+                  child: Image.asset(AppAssets.srnLogo, fit: BoxFit.contain),
                 ),
               ),
             ),
