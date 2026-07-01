@@ -54,6 +54,21 @@ class AttendanceStatus {
 
   bool get isCheckIn => nextType == 'check-in';
 
+  /// Boleh absen: server mengizinkan DAN hari ini bukan hari libur / hari kerja.
+  /// Guard sisi klien agar day-off tetap terblokir walau server keliru mengirim
+  /// `can_submit = true`.
+  bool get canCheck => canSubmit && !isDayOff && isWorkingDay;
+
+  /// Alasan blokir yang selalu terisi saat tidak boleh absen — pakai pesan
+  /// day-off/hari kerja bila server tidak memberi `block_reason`.
+  String? get effectiveBlockReason {
+    if (canCheck) return null;
+    if (blockReason != null) return blockReason;
+    if (isDayOff) return 'Hari ini hari libur, tidak perlu absen.';
+    if (!isWorkingDay) return 'Hari ini bukan hari kerja.';
+    return null;
+  }
+
   AttendanceStatus copyWith({
     bool? canSubmit,
     String? blockReason,

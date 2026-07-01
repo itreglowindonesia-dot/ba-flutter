@@ -222,7 +222,7 @@ class _StatusContent extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 24),
-        if (!status.canSubmit && status.blockReason != null)
+        if (!status.canCheck && status.effectiveBlockReason != null)
           Container(
             padding: const EdgeInsets.all(14),
             margin: const EdgeInsets.only(bottom: 16),
@@ -252,7 +252,7 @@ class _StatusContent extends StatelessWidget {
                           ),
                         )
                       : Text(
-                          status.blockReason!,
+                          status.effectiveBlockReason!,
                           style: TextStyle(color: scheme.onErrorContainer),
                         ),
                 ),
@@ -262,7 +262,7 @@ class _StatusContent extends StatelessWidget {
         PrimaryButton(
           label: isCheckIn ? 'Check-in Sekarang' : 'Check-out Sekarang',
           icon: Icons.camera_alt_outlined,
-          onPressed: status.canSubmit ? onAction : null,
+          onPressed: status.canCheck ? onAction : null,
         ),
         const SizedBox(height: 12),
         // Terlewat absen? Ajukan absensi manual / day-off.
