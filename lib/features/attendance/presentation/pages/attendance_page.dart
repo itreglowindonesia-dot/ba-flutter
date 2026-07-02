@@ -69,6 +69,11 @@ class AttendancePage extends StatelessWidget {
   }
 }
 
+/// Kunci ketersediaan absensi untuk memicu cue in-app hanya saat berubah:
+/// '' bila belum bisa, atau jenis absensi ('check-in'/'check-out') bila sudah.
+String _availabilityKey(AttendanceStatus? s) =>
+    (s != null && s.canCheck) ? s.nextType : '';
+
 class _AttendanceView extends StatelessWidget {
   const _AttendanceView();
 
@@ -87,10 +92,26 @@ class _AttendanceView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<AttendanceBloc, AttendanceState>(
-      listenWhen: (p, c) => p.successMessage != c.successMessage,
+      // Reaksi saat ada pesan sukses ATAU saat ketersediaan absensi berubah
+      // (mis. jadi bisa check-in / check-out) — dipakai untuk cue in-app.
+      listenWhen: (p, c) =>
+          p.successMessage != c.successMessage ||
+          _availabilityKey(p.data) != _availabilityKey(c.data),
       listener: (context, state) {
         if (state.successMessage != null) {
           AppSnackbar.success(context, state.successMessage!);
+          return;
+        }
+        // Umpan balik terlihat di dalam app saat absensi sudah bisa dilakukan.
+        // Berguna karena Samsung menahan banner notifikasi saat app di depan.
+        final data = state.data;
+        if (data != null && data.canCheck) {
+          AppSnackbar.info(
+            context,
+            data.isCheckIn
+                ? 'Absensi sudah dibuka — silakan check-in.'
+                : 'Anda sudah bisa check-out sekarang.',
+          );
         }
       },
       builder: (context, state) {

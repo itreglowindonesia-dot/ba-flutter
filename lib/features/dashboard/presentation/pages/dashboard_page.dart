@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_shimmer.dart';
+import '../../../attendance/data/attendance_repository.dart';
 import '../../../attendance_request/presentation/pages/attendance_request_page.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../shell/presentation/active_tab_scope.dart';
@@ -64,6 +66,9 @@ class _DashboardContent extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        // Cue in-app (SnackBar) saat absensi sudah bisa dilakukan — tak terlihat
+        // di layout (SizedBox), hanya memicu SnackBar sekali saat dashboard buka.
+        const _AttendanceCue(),
         GreetingCard(
           // Nama & foto tidak ada di /dashboard → ambil dari user yang login.
           name: context.select((AuthBloc b) => b.state.user?.name) ?? 'BA',
@@ -152,6 +157,43 @@ class _DashboardContent extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Memicu SnackBar sekali saat dashboard dibuka bila absensi sudah bisa
+/// dilakukan (check-in/check-out). Mengambil [AttendanceStatus] asli via
+/// [AttendanceRepository] karena ringkasan dashboard tak memuat info kelayakan
+/// (jam kerja/window). Tidak menempati ruang di layout.
+class _AttendanceCue extends StatefulWidget {
+  const _AttendanceCue();
+
+  @override
+  State<_AttendanceCue> createState() => _AttendanceCueState();
+}
+
+class _AttendanceCueState extends State<_AttendanceCue> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  Future<void> _check() async {
+    try {
+      final status = await context.read<AttendanceRepository>().getStatus();
+      if (!mounted || !status.canCheck) return;
+      AppSnackbar.info(
+        context,
+        status.isCheckIn
+            ? 'Absensi sudah dibuka — silakan check-in.'
+            : 'Anda sudah bisa check-out sekarang.',
+      );
+    } catch (_) {
+      // Abaikan — cue opsional, tidak boleh mengganggu dashboard.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 /// Kartu info Distributor & daftar Toko/outlet milik BA.
