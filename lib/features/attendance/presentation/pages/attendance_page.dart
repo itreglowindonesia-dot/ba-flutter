@@ -299,13 +299,21 @@ class _NotifTestPanel extends StatelessWidget {
     Future<void> Function(CheckoutReminderService svc) action,
   ) async {
     final svc = context.read<CheckoutReminderService>();
-    await svc.requestPermissions();
-    await action(svc);
-    if (context.mounted) {
-      AppSnackbar.success(
-        context,
-        '$label dijadwalkan ~10 detik lagi. Boleh tutup app.',
-      );
+    try {
+      await svc.requestPermissions();
+      await action(svc);
+      if (context.mounted) {
+        AppSnackbar.success(
+          context,
+          '$label dijadwalkan ~10 detik lagi. Boleh tutup app.',
+        );
+      }
+    } catch (e) {
+      // Tampilkan error agar kegagalan penjadwalan (izin/exact alarm) kelihatan
+      // saat diagnosis di APK rilis, bukan ditelan diam-diam.
+      if (context.mounted) {
+        AppSnackbar.error(context, 'Gagal menjadwalkan: $e');
+      }
     }
   }
 

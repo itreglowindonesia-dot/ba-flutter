@@ -11,6 +11,7 @@ import 'core/config/app_constants.dart';
 import 'core/network/dio_client.dart';
 import 'core/router/app_router.dart';
 import 'core/storage/check_in_store.dart';
+import 'core/storage/daily_notify_store.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/data/auth_api_service.dart';
@@ -87,6 +88,7 @@ class _BaAppState extends State<BaApp> {
     _attendanceReminderScheduler = AttendanceReminderScheduler(
       _attendanceRepository,
       _checkoutReminder,
+      DailyNotifyStore(const FlutterSecureStorage()),
     );
     _attendanceRequestRepository = AttendanceRequestRepository(
       AttendanceRequestApiService(_dioClient.dio),

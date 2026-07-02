@@ -12,6 +12,14 @@ class AppConstants {
   /// secara lokal, tidak bergantung snapshot server.
   static const String checkInAtKey = 'attendance_checkin_at';
 
+  /// Tanggal (yyyy-MM-dd) terakhir notifikasi "check-out sudah bisa" ditampilkan,
+  /// agar pengingat fallback saat app dibuka tidak muncul berulang di hari sama.
+  static const String checkoutNotifiedDateKey = 'attendance_checkout_notified_date';
+
+  /// Tanggal (yyyy-MM-dd) terakhir notifikasi "waktunya check-in" ditampilkan,
+  /// untuk dedup pengingat fallback check-in di hari yang sama.
+  static const String checkInNotifiedDateKey = 'attendance_checkin_notified_date';
+
   // Pagination default.
   static const int defaultPerPage = 15;
 }

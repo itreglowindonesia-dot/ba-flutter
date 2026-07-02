@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/api_exception.dart';
@@ -27,8 +28,10 @@ class AttendanceBloc extends Bloc<AttendanceEvent, AttendanceState> {
     try {
       final data = await _repository.getStatus();
       emit(state.copyWith(status: AttendanceLoad.success, data: data));
-      // Jangan blokir alur status; kegagalan penjadwalan diabaikan.
-      _scheduler.sync(data).catchError((_) {});
+      // Jangan blokir alur status; kegagalan penjadwalan diabaikan (di-log).
+      _scheduler.sync(data).catchError((Object e, StackTrace s) {
+        debugPrint('[Notif] scheduler.sync error: $e\n$s');
+      });
     } on ApiException catch (e) {
       emit(
         state.copyWith(status: AttendanceLoad.failure, errorMessage: e.message),

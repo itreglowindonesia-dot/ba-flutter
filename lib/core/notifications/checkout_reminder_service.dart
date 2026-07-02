@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
@@ -36,7 +37,8 @@ class CheckoutReminderService {
   // ID notifikasi per kategori (agar bisa dibatalkan terpisah).
   static const _idWindowEndBase = 9100; // + index (lihat _endLeadMinutes)
   static const _idCheckoutAvailable = 9110;
-  static const _idCheckIn = 9120;
+  static const _idCheckIn = 9120; // pengingat menjelang window buka
+  static const _idCheckInAvailable = 9121; // saat window sudah buka
   static const _idTest = 9199;
 
   bool _ready = false;
@@ -56,8 +58,12 @@ class CheckoutReminderService {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    await android?.requestNotificationsPermission();
-    await android?.requestExactAlarmsPermission();
+    final notif = await android?.requestNotificationsPermission();
+    final exact = await android?.requestExactAlarmsPermission();
+    final enabled = await android?.areNotificationsEnabled();
+    debugPrint(
+      '[Notif] requestPermissions: notif=$notif exact=$exact enabled=$enabled',
+    );
   }
 
   NotificationDetails _details({
@@ -86,8 +92,14 @@ class CheckoutReminderService {
     return tz.TZDateTime(tz.local, now.year, now.month, now.day, h, m);
   }
 
-  /// Jadwalkan pengingat check-in [leadMinutes] menit sebelum window buka
-  /// ([startHHmm], mis. "08:00"). Dilewati bila waktunya sudah lewat.
+  /// Jadwalkan pengingat check-in **harian** [leadMinutes] menit sebelum window
+  /// buka ([startHHmm], mis. "08:00"). Berulang tiap hari pada jam yang sama
+  /// (`DateTimeComponents.time`) sehingga tetap berbunyi walau app tak dibuka.
+  /// Bila jam hari ini sudah lewat, jadwal pertama mulai besok.
+  ///
+  /// Day-off tidak diketahui di masa depan (berbasis pengajuan), jadi pengingat
+  /// ini dibatalkan lewat [cancelCheckInReminder] saat sync mendeteksi hari ini
+  /// day-off, lalu dibuat ulang saat sync di hari kerja berikutnya.
   Future<void> scheduleCheckInReminder(
     String startHHmm, {
     int leadMinutes = _checkInLeadMinutes,
@@ -96,9 +108,12 @@ class CheckoutReminderService {
     final start = _todayAt(startHHmm);
     if (start == null) return;
 
-    final when = start.subtract(Duration(minutes: leadMinutes));
+    var when = start.subtract(Duration(minutes: leadMinutes));
     final now = tz.TZDateTime.now(tz.local);
-    if (!when.isAfter(now)) return; // sudah lewat → lewati
+    // Pengingat harian: bila jam hari ini sudah lewat, mulai dari besok.
+    if (!when.isAfter(now)) {
+      when = when.add(const Duration(days: 1));
+    }
 
     await _plugin.zonedSchedule(
       _idCheckIn,
@@ -114,6 +129,59 @@ class CheckoutReminderService {
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
+      // Ulangi tiap hari pada jam yang sama.
+      matchDateTimeComponents: DateTimeComponents.time,
+    );
+  }
+
+  /// Jadwalkan notifikasi "waktunya check-in" tepat saat window buka pada
+  /// [target] (waktu wall-clock WIB). Dilewati bila waktunya sudah lewat —
+  /// gunakan [showCheckInAvailableNow] sebagai fallback untuk kasus itu.
+  Future<void> scheduleCheckInAvailable(DateTime target) async {
+    await init();
+    final when = tz.TZDateTime(
+      tz.local,
+      target.year,
+      target.month,
+      target.day,
+      target.hour,
+      target.minute,
+      target.second,
+    );
+    final now = tz.TZDateTime.now(tz.local);
+    if (!when.isAfter(now)) return; // sudah lewat → lewati
+
+    await _plugin.zonedSchedule(
+      _idCheckInAvailable,
+      'Waktunya check-in',
+      'Absensi sudah dibuka. Silakan lakukan check-in.',
+      when,
+      _details(
+        channelId: _checkinChannelId,
+        channelName: _checkinChannelName,
+        channelDesc: _checkinChannelDesc,
+      ),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+
+  /// Tampilkan **segera** notifikasi "waktunya check-in" (bukan terjadwal).
+  /// Fallback saat app dibuka dan window check-in sudah buka tapi user belum
+  /// check-in, mis. bila notifikasi terjadwal gagal terkirim.
+  Future<void> showCheckInAvailableNow() async {
+    await init();
+    debugPrint('[Notif] showCheckInAvailableNow()');
+    await _plugin.show(
+      _idCheckInAvailable,
+      'Waktunya check-in',
+      'Absensi sudah dibuka. Silakan lakukan check-in.',
+      _details(
+        channelId: _checkinChannelId,
+        channelName: _checkinChannelName,
+        channelDesc: _checkinChannelDesc,
+      ),
     );
   }
 
@@ -146,6 +214,24 @@ class CheckoutReminderService {
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+
+  /// Tampilkan **segera** notifikasi "check-out sudah bisa" (bukan terjadwal).
+  /// Dipakai sebagai fallback saat app dibuka dan jam check-out sudah lewat,
+  /// mis. bila notifikasi terjadwal gagal terkirim (dibunuh sistem/baterai).
+  Future<void> showCheckoutAvailableNow() async {
+    await init();
+    debugPrint('[Notif] showCheckoutAvailableNow()');
+    await _plugin.show(
+      _idCheckoutAvailable,
+      'Check-out sudah bisa',
+      'Anda sudah memenuhi minimal jam kerja. Silakan lakukan check-out.',
+      _details(
+        channelId: _checkoutChannelId,
+        channelName: _checkoutChannelName,
+        channelDesc: _checkoutChannelDesc,
+      ),
     );
   }
 
@@ -247,12 +333,29 @@ class CheckoutReminderService {
     );
   }
 
-  /// Batalkan semua pengingat absensi (check-in, siap check-out, tutup window).
-  Future<void> cancelAll() async {
+  /// Batalkan pengingat check-in harian + "waktunya check-in"
+  /// (mis. saat hari ini day-off).
+  Future<void> cancelCheckInReminder() async {
+    await _plugin.cancel(_idCheckIn);
+    await _plugin.cancel(_idCheckInAvailable);
+  }
+
+  /// Batalkan hanya notifikasi "waktunya check-in" (mis. setelah user check-in).
+  Future<void> cancelCheckInAvailable() async {
+    await _plugin.cancel(_idCheckInAvailable);
+  }
+
+  /// Batalkan pengingat seputar check-out (siap check-out + menjelang tutup).
+  Future<void> cancelCheckoutReminders() async {
     for (var i = 0; i < _endLeadMinutes.length; i++) {
       await _plugin.cancel(_idWindowEndBase + i);
     }
     await _plugin.cancel(_idCheckoutAvailable);
-    await _plugin.cancel(_idCheckIn);
+  }
+
+  /// Batalkan semua pengingat absensi (check-in, siap check-out, tutup window).
+  Future<void> cancelAll() async {
+    await cancelCheckoutReminders();
+    await cancelCheckInReminder();
   }
 }
