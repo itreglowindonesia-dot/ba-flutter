@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart'; // untuk kDebugMode (panel tes notifikasi)
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/notifications/checkout_reminder_service.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_shimmer.dart';
@@ -276,102 +274,7 @@ class _StatusContent extends StatelessWidget {
             minimumSize: const Size.fromHeight(48),
           ),
         ),
-        // Panel uji notifikasi lokal — hanya tampil di mode debug
-        // (`flutter run`), tidak ikut di APK rilis.
-        if (kDebugMode) ...[
-          const SizedBox(height: 12),
-          const _NotifTestPanel(),
-        ],
       ],
-    );
-  }
-}
-
-/// Panel debug untuk menguji tiga jenis notifikasi lokal absensi.
-/// Setiap tombol menjadwalkan notifikasi ~10 detik dari sekarang, sehingga
-/// bisa dites walau aplikasi ditutup/di-background.
-class _NotifTestPanel extends StatelessWidget {
-  const _NotifTestPanel();
-
-  Future<void> _run(
-    BuildContext context,
-    String label,
-    Future<void> Function(CheckoutReminderService svc) action,
-  ) async {
-    final svc = context.read<CheckoutReminderService>();
-    try {
-      await svc.requestPermissions();
-      await action(svc);
-      if (context.mounted) {
-        AppSnackbar.success(
-          context,
-          '$label dijadwalkan ~10 detik lagi. Boleh tutup app.',
-        );
-      }
-    } catch (e) {
-      // Tampilkan error agar kegagalan penjadwalan (izin/exact alarm) kelihatan
-      // saat diagnosis di APK rilis, bukan ditelan diam-diam.
-      if (context.mounted) {
-        AppSnackbar.error(context, 'Gagal menjadwalkan: $e');
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.bug_report_outlined, size: 18, color: scheme.outline),
-              const SizedBox(width: 8),
-              Text(
-                'Uji Notifikasi (debug)',
-                style: TextStyle(
-                  color: scheme.outline,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => _run(
-              context,
-              'Tes pengingat check-in',
-              (s) => s.scheduleTestCheckIn(),
-            ),
-            icon: const Icon(Icons.login),
-            label: const Text('Tes Pengingat Check-in'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => _run(
-              context,
-              'Tes check-out siap',
-              (s) => s.scheduleTestCheckoutAvailable(),
-            ),
-            icon: const Icon(Icons.logout),
-            label: const Text('Tes Check-out Sudah Bisa'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () =>
-                _run(context, 'Tes notifikasi', (s) => s.scheduleTest()),
-            icon: const Icon(Icons.notifications_active_outlined),
-            label: const Text('Tes Notifikasi Umum (15 dtk)'),
-          ),
-        ],
-      ),
     );
   }
 }
