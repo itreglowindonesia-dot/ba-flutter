@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/models/named_ref.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../data/attendance_request_repository.dart';
+import '../../data/models/attendance_request.dart';
 
 part 'attendance_request_form_event.dart';
 part 'attendance_request_form_state.dart';
@@ -25,7 +26,21 @@ class AttendanceRequestFormBloc
     emit(state.copyWith(refStatus: RefStatus.loading));
     try {
       final outlets = await _repository.outlets();
-      emit(state.copyWith(refStatus: RefStatus.ready, outlets: outlets));
+
+      // Muat pengajuan yang sudah ada untuk guard anti-duplikat. Kegagalan di
+      // sini tidak menggagalkan form — guard hanya tidak aktif.
+      List<AttendanceRequest> existing = const [];
+      try {
+        existing = (await _repository.list()).items;
+      } catch (_) {
+        // abaikan; form tetap bisa dipakai tanpa data guard.
+      }
+
+      emit(state.copyWith(
+        refStatus: RefStatus.ready,
+        outlets: outlets,
+        existingRequests: existing,
+      ));
     } on ApiException catch (e) {
       emit(state.copyWith(refStatus: RefStatus.failure, errorMessage: e.message));
     }
@@ -47,7 +62,19 @@ class AttendanceRequestFormBloc
       );
       emit(state.copyWith(submitting: false, successMessage: message));
     } on ApiException catch (e) {
-      emit(state.copyWith(submitting: false, errorMessage: e.message));
+      // Utamakan pesan validasi detail (mis. anti-duplikat dari `errors.date`)
+      // daripada pesan generik "Validasi gagal.".
+      emit(state.copyWith(submitting: false, errorMessage: _detailMessage(e)));
     }
+  }
+
+  /// Ambil pesan validasi field pertama bila ada; jika tidak, pakai message.
+  String _detailMessage(ApiException e) {
+    final errors = e.errors;
+    if (errors != null && errors.isNotEmpty) {
+      final first = errors.values.first;
+      if (first.isNotEmpty) return first.first;
+    }
+    return e.message;
   }
 }

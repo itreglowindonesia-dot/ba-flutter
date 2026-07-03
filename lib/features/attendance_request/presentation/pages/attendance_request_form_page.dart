@@ -127,6 +127,19 @@ class _FormViewState extends State<_FormView> {
       AppSnackbar.error(context, 'Pilih tanggal terlebih dahulu.');
       return;
     }
+
+    // Guard anti-duplikat: sudah ada pengajuan tipe & tanggal sama (pending/
+    // approved). Server tetap menjadi penjaga utama, ini hanya cegah dini di UI.
+    final formState = context.read<AttendanceRequestFormBloc>().state;
+    if (formState.hasConflict(_type, _date!)) {
+      AppSnackbar.error(
+        context,
+        'Sudah ada pengajuan ${_typeLabel(_type)} untuk tanggal '
+        '${Formatters.dateMedium(_date)}.',
+      );
+      return;
+    }
+
     if (!_isDayOff) {
       if (_time == null) {
         AppSnackbar.error(context, 'Pilih jam terlebih dahulu.');
@@ -208,6 +221,13 @@ class _FormViewState extends State<_FormView> {
                   onTap: _pickDate,
                 ),
 
+                // Peringatan bila sudah ada pengajuan tipe & tanggal yang sama.
+                if (_date != null && state.hasConflict(_type, _date!))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: _ConflictNotice(typeLabel: _typeLabel(_type)),
+                  ),
+
                 // Field khusus check-in / check-out.
                 if (!_isDayOff) ...[
                   const SizedBox(height: 16),
@@ -277,6 +297,13 @@ class _FormViewState extends State<_FormView> {
     );
   }
 
+  String _typeLabel(String t) => switch (t) {
+        'check-in' => 'Check-in',
+        'check-out' => 'Check-out',
+        'day-off' => 'Day-off',
+        _ => t,
+      };
+
   Widget _label(BuildContext context, String text) => Text(
         text,
         style: Theme.of(context)
@@ -284,6 +311,43 @@ class _FormViewState extends State<_FormView> {
             .labelLarge
             ?.copyWith(fontWeight: FontWeight.w600),
       );
+}
+
+/// Peringatan bahwa sudah ada pengajuan tipe & tanggal yang sama.
+class _ConflictNotice extends StatelessWidget {
+  const _ConflictNotice({required this.typeLabel});
+
+  final String typeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    const warning = Color(0xFFB26A00);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4E5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: warning.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: warning, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Sudah ada pengajuan $typeLabel untuk tanggal ini. '
+              'Tidak bisa mengajukan lagi.',
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: warning,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Field tampak seperti input namun membuka picker (tanggal / jam) saat ditekan.
