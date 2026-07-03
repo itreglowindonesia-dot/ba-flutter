@@ -160,7 +160,7 @@ Sama dengan objek `user` pada response login (tanpa token).
 
 | Method | Endpoint | Keterangan |
 | -------- | ---------- | ------------ |
-| GET | `/dashboard` | Ringkasan bulan berjalan + status absen hari ini |
+| GET | `/dashboard` | Ringkasan total keseluruhan + status absen hari ini |
 
 ### GET `/dashboard`
 
@@ -189,7 +189,8 @@ Sama dengan objek `user` pada response login (tanpa token).
 }
 ```
 
-> Sumber data: `DashboardController@index` — rentang bulan berjalan, difilter `user_id` BA.
+> Sumber data: `DashboardController@index` — total keseluruhan (seluruh tanggal), difilter `user_id` BA.
+> Catatan: field masih bernama `total_reports_month` / `total_sell_out_month` demi kompatibilitas, namun kini berisi total keseluruhan (bukan hanya bulan berjalan).
 
 #### Peringatan Absensi (`alerts`)
 
@@ -351,6 +352,7 @@ Detail satu record. `403` jika bukan milik BA tersebut.
 | `time` | required jika `type != day-off` |
 | `outlet_id` | required jika `type != day-off` |
 | `photo` | file image, max 2048 KB; required jika `type` check-in/check-out |
+| Anti-duplikat | ditolak jika sudah ada pengajuan dengan **`type` + `date`** yang sama berstatus `pending` atau `approved` (status `rejected` boleh diajukan ulang) |
 
 #### Response 201
 
@@ -358,6 +360,20 @@ Detail satu record. `403` jika bukan milik BA tersebut.
 { "success": true, "message": "Pengajuan berhasil dikirim. Mohon tunggu persetujuan admin." }
 ```
 
+#### Response 422 (pengajuan ganda)
+
+```json
+{
+  "success": false,
+  "message": "Validasi gagal.",
+  "errors": {
+    "date": ["Anda sudah memiliki pengajuan untuk tipe dan tanggal tersebut (masih diproses atau sudah disetujui)."]
+  }
+}
+```
+
+> Aturan anti-duplikat berlaku **per tipe**: sudah mengajukan `check-in` untuk suatu tanggal tidak menghalangi pengajuan `check-out` di tanggal yang sama.
+>
 > Status awal `pending`; notifikasi otomatis dikirim ke user role **`admin` & `pic agency`**. Approval dilakukan dari sisi admin (di luar scope API BA).
 
 ### GET `/attendance-requests`
