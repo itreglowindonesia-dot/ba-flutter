@@ -71,8 +71,10 @@ class _BaAppState extends State<BaApp> {
       AuthApiService(_dioClient.dio),
       _tokenStorage,
     );
+    _reportsRepository = ReportsRepository(ReportsApiService(_dioClient.dio));
     _dashboardRepository = DashboardRepository(
       DashboardApiService(_dioClient.dio),
+      _reportsRepository,
     );
     _attendanceRepository = AttendanceRepository(
       AttendanceApiService(_dioClient.dio),
@@ -93,7 +95,6 @@ class _BaAppState extends State<BaApp> {
     _attendanceRequestRepository = AttendanceRequestRepository(
       AttendanceRequestApiService(_dioClient.dio),
     );
-    _reportsRepository = ReportsRepository(ReportsApiService(_dioClient.dio));
     _notificationsRepository = NotificationsRepository(
       NotificationsApiService(_dioClient.dio),
     );

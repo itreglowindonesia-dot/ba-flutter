@@ -3,13 +3,15 @@ import 'package:dio/dio.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/models/named_ref.dart';
 import '../../../core/network/api_exception.dart';
+import '../../reports/data/reports_repository.dart';
 import 'dashboard_api_service.dart';
 import 'models/dashboard_summary.dart';
 
 class DashboardRepository {
-  DashboardRepository(this._api);
+  DashboardRepository(this._api, this._reports);
 
   final DashboardApiService _api;
+  final ReportsRepository _reports;
 
   Future<DashboardSummary> getSummary() async {
     if (AppConfig.useMockAuth) {
@@ -17,12 +19,15 @@ class DashboardRepository {
       return _mockSummary();
     }
     try {
-      // Ambil dashboard + distributor + outlets paralel.
+      // Ambil dashboard + distributor + outlets + total laporan paralel.
+      // `allTimeTotals` menghitung total keseluruhan dari /reports (client-side)
+      // agar tidak bergantung perhitungan bulan-berjalan di backend.
       final results = await Future.wait([
         _api.getDashboard(),
         _api.meDistributor(),
         _api.meOutlets(),
       ]);
+      final totalsFuture = _reports.allTimeTotals();
 
       final data = (results[0]['data']) as Map<String, dynamic>?;
       if (data == null) {
@@ -31,7 +36,21 @@ class DashboardRepository {
       final distData = results[1]['data'];
       final outletsData = results[2]['data'];
 
-      return DashboardSummary.fromJson(data).copyWith(
+      final base = DashboardSummary.fromJson(data);
+
+      // Timpa dua kartu dengan hasil hitung client-side. Jika gagal (mis. error
+      // jaringan saat menelusuri halaman), pertahankan nilai dari server.
+      int? reportsCount;
+      double? sellOut;
+      try {
+        final totals = await totalsFuture;
+        reportsCount = totals.count;
+        sellOut = totals.sellOut;
+      } catch (_) {
+        // biarkan pakai nilai bawaan dari /dashboard
+      }
+
+      return base.copyWith(
         distributor: distData is Map<String, dynamic>
             ? NamedRef.fromJson(distData)
             : null,
@@ -41,6 +60,8 @@ class DashboardRepository {
                 .map(NamedRef.fromJson)
                 .toList()
             : const [],
+        totalReportsMonth: reportsCount,
+        totalSellOutMonth: sellOut,
       );
     } on DioException catch (e) {
       throw ApiException.fromDio(e);

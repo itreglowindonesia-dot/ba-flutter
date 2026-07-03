@@ -156,12 +156,14 @@ class DashboardSummary {
   DashboardSummary copyWith({
     NamedRef? distributor,
     List<NamedRef>? outlets,
+    int? totalReportsMonth,
+    double? totalSellOutMonth,
   }) {
     return DashboardSummary(
       rbsName: rbsName,
       kamName: kamName,
-      totalReportsMonth: totalReportsMonth,
-      totalSellOutMonth: totalSellOutMonth,
+      totalReportsMonth: totalReportsMonth ?? this.totalReportsMonth,
+      totalSellOutMonth: totalSellOutMonth ?? this.totalSellOutMonth,
       attendanceToday: attendanceToday,
       alerts: alerts,
       recentReports: recentReports,

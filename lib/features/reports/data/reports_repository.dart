@@ -54,6 +54,36 @@ class ReportsRepository {
     }
   }
 
+  // ===================== TOTAL KESELURUHAN =====================
+  /// Hitung total keseluruhan laporan BA (tanpa filter tanggal) dengan
+  /// menelusuri seluruh halaman `/reports`:
+  ///  - `count`   : jumlah transaksi (grup) — dari `meta.total`.
+  ///  - `sellOut` : akumulasi `total_price` seluruh grup di semua halaman.
+  ///
+  /// Dipakai dashboard untuk kartu "Total Laporan Saya" / "Total Sell Out Saya"
+  /// tanpa bergantung perhitungan bulan-berjalan di backend.
+  Future<({int count, double sellOut})> allTimeTotals() async {
+    if (AppConfig.useMockAuth) {
+      final m = _mockList();
+      final sum = m.items.fold<double>(0, (a, r) => a + r.totalPrice);
+      return (count: m.meta?.total ?? m.items.length, sellOut: sum);
+    }
+
+    // Halaman pertama: tahu jumlah halaman & jumlah total, mulai menjumlah.
+    final first = await list(page: 1);
+    var sellOut = first.items.fold<double>(0, (a, r) => a + r.totalPrice);
+    final lastPage = first.meta?.lastPage ?? 1;
+    final count = first.meta?.total ?? first.items.length;
+
+    // Sisa halaman (bila ada) dijumlahkan.
+    for (var page = 2; page <= lastPage; page++) {
+      final res = await list(page: page);
+      sellOut += res.items.fold<double>(0, (a, r) => a + r.totalPrice);
+    }
+
+    return (count: count, sellOut: sellOut);
+  }
+
   // ===================== DETAIL =====================
   Future<ReportDetail> detail(String groupId) async {
     if (AppConfig.useMockAuth) {

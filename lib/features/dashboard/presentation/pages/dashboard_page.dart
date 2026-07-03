@@ -100,7 +100,7 @@ class _DashboardContent extends StatelessWidget {
             Expanded(
               child: MetricCard(
                 icon: Icons.description_outlined,
-                label: 'Laporan Bulan Ini',
+                label: 'Total Laporan Saya',
                 value: '${summary.totalReportsMonth}',
                 color: AppColors.info,
               ),
@@ -109,7 +109,7 @@ class _DashboardContent extends StatelessWidget {
             Expanded(
               child: MetricCard(
                 icon: Icons.payments_outlined,
-                label: 'Sell Out Bulan Ini',
+                label: 'Total Sell Out Saya',
                 value: Formatters.rupiah(summary.totalSellOutMonth),
                 color: AppColors.success,
               ),
